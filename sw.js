@@ -1,10 +1,13 @@
-const CACHE_NAME = 'notulen-pwa-v1';
+const CACHE_NAME = 'notulen-pwa-v4';
 
 const STATIC_ASSETS = [
   './',
   './index.html',
+  './workspace.html',
   './css/style.css',
   './js/config.js',
+  './js/language-detection.js',
+  './js/landing.js',
   './js/speech.js',
   './js/storage.js',
   './js/api.js',

@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
     recStateLabel: document.getElementById('recStateLabel'),
     recTimer: document.getElementById('recTimer'),
     langSelect: document.getElementById('langSelect'),
+    languageDetectionStatus: document.getElementById('languageDetectionStatus'),
     btnToggleRecord: document.getElementById('btnToggleRecord'),
 
     draftSavedIndicator: document.getElementById('draftSavedIndicator'),
@@ -44,6 +45,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let wakeLockSentinel = null;
   let toastTimeout = null;
   let isSyncing = false;
+  let languageDetectionTimer = null;
+  let languageDetectionRequestId = 0;
 
   // --- Inisialisasi ---
   registerServiceWorker();
@@ -97,6 +100,46 @@ document.addEventListener('DOMContentLoaded', () => {
     toastTimeout = setTimeout(() => {
       els.toastBanner.classList.add('hidden');
     }, durationMs);
+  }
+
+  function getLanguageLabel(langCode) {
+    const language = APP_CONFIG.SUPPORTED_LANGUAGES.find((item) => item.code === langCode);
+    return language ? language.label.replace(/\s*\([^)]*\)$/, '') : langCode;
+  }
+
+  function scheduleLanguageDetection(text) {
+    clearTimeout(languageDetectionTimer);
+    const requestId = ++languageDetectionRequestId;
+    const sample = String(text || '').trim();
+    const selectedLanguage = els.langSelect.value || APP_CONFIG.DEFAULT_LANG;
+    const selectedLabel = getLanguageLabel(selectedLanguage);
+
+    if (sample.length < APP_CONFIG.LANGUAGE_DETECTION.MIN_TEXT_LENGTH) {
+      els.languageDetectionStatus.dataset.state = 'fallback';
+      els.languageDetectionStatus.textContent =
+        `Teks belum cukup untuk dideteksi; memakai bahasa pilihan: ${selectedLabel}.`;
+      return;
+    }
+
+    els.languageDetectionStatus.textContent = 'Mendeteksi bahasa teks...';
+    languageDetectionTimer = setTimeout(async () => {
+      const result = await languageDetectionService.detect(sample, selectedLanguage);
+      if (requestId !== languageDetectionRequestId) return;
+
+      if (result.detected) {
+        const detectedLabel = getLanguageLabel(result.languageCode);
+        const confidence = result.source === 'browser'
+          ? ` (${Math.round(result.confidence * 100)}%)`
+          : ' (perkiraan lokal)';
+        els.languageDetectionStatus.dataset.state = 'detected';
+        els.languageDetectionStatus.textContent =
+          `Terdeteksi: ${detectedLabel}${confidence} untuk teks ini. Pilihan rekam tetap ${selectedLabel}.`;
+      } else {
+        els.languageDetectionStatus.dataset.state = 'fallback';
+        els.languageDetectionStatus.textContent =
+          `Bahasa belum dapat dipastikan; memakai bahasa pilihan: ${selectedLabel}.`;
+      }
+    }, APP_CONFIG.LANGUAGE_DETECTION.DEBOUNCE_MS);
   }
 
   // --- Pengisian Pilihan Bahasa ---
@@ -240,9 +283,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const speechService = new SpeechRecognizerService({
     onInterim: (text) => {
       els.interimTranscript.textContent = text || 'Mendengarkan suara...';
+      if (text.trim()) {
+        scheduleLanguageDetection(text);
+      }
     },
     onFinal: (text) => {
       appendFinalSpeech(text);
+      scheduleLanguageDetection(text);
     },
     onStateChange: (active) => {
       if (active) {
@@ -270,6 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast(friendlyMsg, level, 4000);
     }
   });
+  const languageDetectionService = new LanguageDetectionService();
 
   if (speechService.isSupported) {
     speechService.setLanguage(els.langSelect.value);
@@ -288,11 +336,18 @@ document.addEventListener('DOMContentLoaded', () => {
   els.langSelect.addEventListener('change', (e) => {
     speechService.setLanguage(e.target.value);
     persistCurrentDraft();
+    if (els.transcriptEditor.value.trim()) {
+      scheduleLanguageDetection(els.transcriptEditor.value);
+    }
   });
 
   // Auto-save saat mengetik metadata atau isi notulensi
-  [els.meetingTitle, els.notulisName, els.meetingDate, els.transcriptEditor].forEach((inputEl) => {
+  [els.meetingTitle, els.notulisName, els.meetingDate].forEach((inputEl) => {
     inputEl.addEventListener('input', persistCurrentDraft);
+  });
+  els.transcriptEditor.addEventListener('input', () => {
+    persistCurrentDraft();
+    scheduleLanguageDetection(els.transcriptEditor.value);
   });
 
   // Tombol cepat penyisipan

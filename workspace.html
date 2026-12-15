@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="theme-color" content="#0f172a">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self';">
+  <title>Workspace Notulensi Suara Cepat</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./assets/icons/icon-192x192.png">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192x192.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-brand">
+      <h1>Notulensi Suara Cepat</h1>
+      <div class="status-bar">
+        <span id="networkStatus" class="badge badge-online" aria-live="polite">Online</span>
+        <span id="queueBadge" class="badge badge-queue hidden" title="Antrean sinkronisasi tertunda">
+          Antrean: <strong id="queueCount">0</strong>
+        </span>
+      </div>
+      <a class="workspace-home-link" href="./index.html">← Kembali ke beranda</a>
+    </div>
+    <button type="button" id="btnOpenSettings" class="btn-icon" aria-label="Buka Pengaturan" title="Pengaturan">
+      ⚙️ Pengaturan
+    </button>
+  </header>
+
+  <main class="container">
+    <!-- Banner Notifikasi / Peringatan -->
+    <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Bagian Metadata Kegiatan -->
+    <section class="card" aria-labelledby="metaHeading">
+      <h2 id="metaHeading" class="section-title">Informasi Kegiatan</h2>
+      <div class="form-grid">
+        <div class="form-group full-width">
+          <label for="meetingTitle">Judul Kegiatan</label>
+          <input type="text" id="meetingTitle" placeholder="Contoh: Rapat Koordinasi Mingguan" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label for="notulisName">Nama Notulis</label>
+          <input type="text" id="notulisName" placeholder="Nama pencatat" autocomplete="name">
+        </div>
+        <div class="form-group">
+          <label for="meetingDate">Tanggal</label>
+          <input type="date" id="meetingDate">
+        </div>
+      </div>
+    </section>
+
+    <!-- Bagian Kontrol Rekaman Suara -->
+    <section class="card recording-card" aria-labelledby="recHeading">
+      <div class="rec-header">
+        <h2 id="recHeading" class="section-title">Kontrol Suara</h2>
+        <div class="rec-indicator-wrap">
+          <span id="recDot" class="rec-dot"></span>
+          <span id="recStateLabel" class="rec-state-text">Siap</span>
+          <span id="recTimer" class="rec-timer">00:00:00</span>
+        </div>
+      </div>
+
+      <div class="rec-controls">
+        <div class="lang-select-wrap">
+          <label for="langSelect" class="sr-only">Bahasa Pengenalan Suara</label>
+          <select id="langSelect" aria-label="Pilih Bahasa"></select>
+        </div>
+
+        <button type="button" id="btnToggleRecord" class="btn btn-primary btn-record">
+          🎙️ Mulai Rekam
+        </button>
+      </div>
+      <p id="languageDetectionStatus" class="language-detection-status" role="status" aria-live="polite">
+        Deteksi otomatis akan muncul saat ada teks; pilihan bahasa tidak diubah.
+      </p>
+    </section>
+
+    <!-- Bagian Area Transkripsi -->
+    <section class="card" aria-labelledby="transcriptHeading">
+      <div class="transcript-header">
+        <h2 id="transcriptHeading" class="section-title">Hasil Transkripsi</h2>
+        <span id="draftSavedIndicator" class="draft-status">Draf tersimpan</span>
+      </div>
+
+      <!-- Kotak Teks Sementara (Interim) -->
+      <div class="interim-box" aria-live="polite">
+        <span class="interim-label">Mendengarkan:</span>
+        <span id="interimTranscript" class="interim-text">Belum ada suara terdeteksi...</span>
+      </div>
+
+      <!-- Tombol Cepat Penyisipan -->
+      <div class="quick-tags" role="toolbar" aria-label="Penyisipan Cepat">
+        <button type="button" class="btn-chip" data-insert="time">[+ Waktu (24j)]</button>
+        <button type="button" class="btn-chip" data-insert="[POIN PENTING] ">[+ Poin Penting]</button>
+        <button type="button" class="btn-chip" data-insert="[KEPUTUSAN] ">[+ Keputusan]</button>
+        <button type="button" class="btn-chip" data-insert="[TINDAK LANJUT] ">[+ Tindak Lanjut]</button>
+      </div>
+
+      <!-- Editor Utama -->
+      <label for="transcriptEditor" class="sr-only">Isi Notulensi</label>
+      <textarea
+        id="transcriptEditor"
+        rows="11"
+        placeholder="Hasil transkripsi suara akan muncul di sini, atau Anda dapat mengetik dan mengedit langsung..."
+      ></textarea>
+
+      <!-- Aksi Ekspor & Sinkronisasi -->
+      <div class="action-bar">
+        <button type="button" id="btnSendSheet" class="btn btn-success">
+          📤 Kirim ke Spreadsheet
+        </button>
+        <button type="button" id="btnDownloadTxt" class="btn btn-secondary">
+          📄 Unduh .TXT
+        </button>
+        <button type="button" id="btnClearDraft" class="btn btn-danger-outline" title="Bersihkan teks dan mulai sesi baru">
+          🗑️ Reset
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Pengaturan -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modalTitle">Pengaturan Koneksi</h2>
+        <button type="button" id="btnCloseSettings" class="btn-close" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <p class="modal-desc">
+          Data disimpan secara lokal di perangkat Anda dan tidak pernah diunggah ke repositori publik.
+        </p>
+        <div class="form-group">
+          <label for="inputGasUrl">Web App URL GAS</label>
+          <input
+            type="url"
+            id="inputGasUrl"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            required
+          >
+        </div>
+        <div class="form-group">
+          <label for="inputPin">PIN Keamanan (API_TOKEN)</label>
+          <input
+            type="password"
+            id="inputPin"
+            placeholder="Masukkan PIN sesuai Script Properties"
+            autocomplete="off"
+            required
+          >
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btnSyncNow" class="btn btn-secondary">
+            🔄 Sinkronkan Antrean
+          </button>
+          <button type="submit" class="btn btn-primary">
+            Simpan Pengaturan
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Muat modul JS secara berurutan -->
+  <script src="./js/config.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/language-detection.js"></script>
+  <script src="./js/speech.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
